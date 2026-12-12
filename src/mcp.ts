@@ -1,3 +1,6 @@
+import { McpServer } from '@modelcontextprotocol/server';
+import { serveStdio } from '@modelcontextprotocol/server/stdio';
+import type * as z from 'zod/v4';
 import pkg from '../package.json';
 
 export type Content =
@@ -5,66 +8,42 @@ export type Content =
   | { type: 'image'; data: string; mimeType: string }
   | { type: 'resource'; resource: { uri: string; mimeType: string; blob: string } };
 
-/** Longest text block sent to the model; anything past this is cut with a note saying so. */
-const MAX_CHARS = 150_000;
-
-export function text(s: string): Content {
-  if (s.length <= MAX_CHARS) return { type: 'text', text: s };
-  return { type: 'text', text: `${s.slice(0, MAX_CHARS)}\n[truncated at ${MAX_CHARS} characters]` };
-}
-
-/** An MCP tool: its definition as clients see it, plus `run`, which is kept server-side. */
-export type Tool = {
+/** An MCP tool. The SDK checks arguments against `inputSchema` before `run` sees them. */
+export type Tool<S extends z.ZodObject = z.ZodObject> = {
   name: string;
+  title: string;
   description: string;
-  inputSchema: object;
-  annotations?: { readOnlyHint?: boolean; openWorldHint?: boolean };
-  run(args: Record<string, any>): Promise<Content[]>;
+  inputSchema: S;
+  run(args: z.infer<S>): Promise<Content[]>;
 };
 
-/** MCP protocol versions this server speaks, newest first. Older clients ignore later fields (tool annotations). */
-const VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
+/** Declares a tool with `run`'s arguments typed from its schema. */
+export const tool = <S extends z.ZodObject>(t: Tool<S>): Tool => t as unknown as Tool;
 
-type Message = { id?: string | number; method: string; params?: any };
+/** Every tool only reads, and asking twice changes nothing. */
+const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: true };
 
-/** Answers one JSON-RPC message. Tool errors come back as an `isError` result, not a JSON-RPC error, so the model sees them. */
-export async function handle(tools: Tool[], { id, method, params = {} }: Message): Promise<object | undefined> {
-  if (id === undefined) return; // a notification: JSON-RPC sends no reply
-  const result = (result: object) => ({ jsonrpc: '2.0', id, result });
-  switch (method) {
-    case 'initialize':
-      return result({
-        protocolVersion: VERSIONS.includes(params.protocolVersion) ? params.protocolVersion : VERSIONS[0],
-        capabilities: { tools: {} },
-        serverInfo: { name: 'ubc-canvas', version: pkg.version },
-      });
-    case 'ping':
-      return result({});
-    case 'tools/list':
-      return result({ tools: tools.map(({ run, ...definition }) => definition) });
-    case 'tools/call': {
-      const tool = tools.find((t) => t.name === params.name);
-      if (!tool) return { jsonrpc: '2.0', id, error: { code: -32602, message: `unknown tool ${params.name}` } };
-      try {
-        return result({ content: await tool.run(params.arguments ?? {}) });
-      } catch (e) {
-        return result({ content: [{ type: 'text', text: (e as Error).message }], isError: true });
-      }
-    }
-    default:
-      return { jsonrpc: '2.0', id, error: { code: -32601, message: `unknown method ${method}` } };
-  }
+/** Clients cap tool results near 25,000 tokens; Claude Code saves anything bigger to a file instead of showing it. */
+export const MAX_CHARS = 25_000;
+
+/** A text result, cut at a line break when it's too long, with a note saying how much was left out. */
+export function text(s: string): Content {
+  if (s.length <= MAX_CHARS) return { type: 'text', text: s };
+  const kept = s.slice(0, s.lastIndexOf('\n', MAX_CHARS) + 1 || MAX_CHARS);
+  const lines = s.slice(kept.length).split('\n').length;
+  return { type: 'text', text: `${kept}[${lines} more lines not shown. Ask for less: params that narrow the list, such as a date range, search_term or a later page.]` };
 }
 
-/** Minimal MCP over stdio: reads newline-delimited JSON-RPC and answers each message as it finishes. */
-export async function serve(tools: Tool[]): Promise<void> {
-  for await (const line of console) {
-    let msg: Message;
-    try {
-      msg = JSON.parse(line);
-    } catch {
-      continue;
-    }
-    handle(tools, msg).then((reply) => reply && process.stdout.write(JSON.stringify(reply) + '\n'));
-  }
+export function createServer(tools: Tool[]): McpServer {
+  const server = new McpServer({ name: 'ubc-canvas', version: pkg.version });
+  for (const t of tools)
+    server.registerTool(t.name, { title: t.title, description: t.description, inputSchema: t.inputSchema, annotations: READ_ONLY }, async (args) => ({
+      content: await t.run(args),
+    }));
+  return server;
+}
+
+/** Serves the tools over stdio until the client closes stdin. */
+export function serve(tools: Tool[]): void {
+  serveStdio(() => createServer(tools));
 }

@@ -1,11 +1,12 @@
 import { type Canvas, filePath, MAX_PAGES, type Params } from './canvas';
 import { decodeEntities } from './entities';
-import { text, type Tool } from './mcp';
+import * as z from 'zod/v4';
+import { text, type Tool, tool } from './mcp';
 
 export function canvasGet(canvas: Canvas): Tool {
-  return {
+  return tool({
     name: 'canvas_get',
-    annotations: { readOnlyHint: true, openWorldHint: true },
+    title: 'Read from Canvas',
     description: `Read-only GET against the Canvas REST API (/api/v1), signed in as the user. Paginated lists are merged, up to ${MAX_PAGES} pages. Null, false and empty fields are dropped (a missing flag means false) and HTML is returned as text with links kept.
 Useful paths: users/self/todo, users/self/upcoming_events, planner/items (params {start_date:"YYYY-MM-DD"}, or it returns the whole term), courses (params {enrollment_state:"active"}),
 courses/:id/assignments (params {bucket:"upcoming"|"past"|"overdue", "include[]":"submission"}), courses/:id/modules (params {"include[]":"items"}),
@@ -13,18 +14,17 @@ courses/:id/pages/:page_url, courses/:id/files, courses/:id/discussion_topics, a
 courses/:id/assignments/:aid/submissions/self, courses/:id/enrollments (params {user_id:"self"}) for grades,
 courses/:id (params {"include[]":"syllabus_body"}) for the syllabus page. Many courses hide courses/:id/files (403);
 find files through modules or pages instead and read them with canvas_read_file.`,
-    inputSchema: {
-      type: 'object',
-      properties: {
-        path: { type: 'string', description: 'Endpoint path after /api/v1/, e.g. "courses/123/assignments"' },
-        params: { type: 'object', description: 'Query params; array values repeat the key (use "include[]" style keys)' },
-      },
-      required: ['path'],
+    inputSchema: z.object({
+      path: z.string().min(1).describe('Endpoint path after /api/v1/, e.g. "courses/123/assignments"'),
+      params: z
+        .record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.array(z.union([z.string(), z.number()]))]))
+        .optional()
+        .describe('Query params; array values repeat the key (use "include[]" style keys)'),
+    }),
+    async run({ path, params }) {
+      return [text(json(compact(await canvas.get(path, params))))];
     },
-    async run({ path, params }: { path: string; params?: Params }) {
-      return [text(json(compact(await canvas.get(String(path), params))))];
-    },
-  };
+  });
 }
 
 /**

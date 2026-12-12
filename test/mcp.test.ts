@@ -1,20 +1,28 @@
-import { expect, test } from 'bun:test';
-import { handle, type Tool } from '../src/mcp';
+import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { Client } from '@modelcontextprotocol/client';
+import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
+import { MAX_CHARS, text } from '../src/mcp';
 
-const tools: Tool[] = [
-  { name: 'ok', description: '', inputSchema: {}, run: async () => [{ type: 'text', text: 'hi' }] },
-  { name: 'boom', description: '', inputSchema: {}, run: async () => { throw new Error('nope'); } },
-];
+// Starts the real server the way a client does, over stdio. Nothing here signs in or reaches Canvas.
+const client = new Client({ name: 'smoke-test', version: '0' });
+beforeAll(() => client.connect(new StdioClientTransport({ command: process.execPath, args: ['src/cli.ts'] })));
+afterAll(() => client.close());
 
-test('reports tool failures as tool errors and unknown tools as protocol errors', async () => {
-  expect(await handle(tools, { id: 1, method: 'tools/call', params: { name: 'boom' } })).toMatchObject({
-    result: { isError: true, content: [{ text: 'nope' }] },
-  });
-  expect(await handle(tools, { id: 2, method: 'tools/call', params: { name: 'canvas_gte' } })).toMatchObject({ error: { code: -32602 } });
+test('lists every tool as read-only', async () => {
+  const { tools } = await client.listTools();
+  expect(tools.map((t) => t.name).sort()).toEqual(['canvas_get', 'canvas_read_file']);
+  for (const t of tools) expect(t.annotations).toMatchObject({ readOnlyHint: true, destructiveHint: false });
 });
 
-test('agrees to a protocol version it knows and offers its newest otherwise', async () => {
-  const version = async (v: string) => ((await handle(tools, { id: 1, method: 'initialize', params: { protocolVersion: v } })) as any).result.protocolVersion;
-  expect(await version('2025-03-26')).toBe('2025-03-26');
-  expect(await version('2099-01-01')).toBe('2025-11-25');
+test('turns bad arguments into an error the model can read', async () => {
+  const r = await client.callTool({ name: 'canvas_get', arguments: { path: '' } });
+  expect(r.isError).toBe(true);
+  expect(JSON.stringify(r.content)).toContain('path');
+});
+
+test('cuts long text at a line break and says how much is left', () => {
+  const long = Array.from({ length: 5000 }, (_, i) => `row ${i} ${'x'.repeat(20)}`).join('\n');
+  const { text: t } = text(long) as { text: string };
+  expect(t.length).toBeLessThan(MAX_CHARS + 200);
+  expect(t).toMatch(/\n\[\d+ more lines not shown/);
 });

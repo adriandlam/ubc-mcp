@@ -99,3 +99,9 @@ test('detects Office files by MIME type and says when a damaged one cannot be re
   expect(read('download', word, doc)).toMatchObject({ text: 'hi' });
   expect(read('x.docx', word, doc.slice(0, 20))).toMatchObject({ text: expect.stringMatching(/couldn't be read.*https:\/\/canvas.example\/files\/1/) });
 });
+
+test('refuses an Office file that inflates past 50 MB instead of filling memory', () => {
+  const bomb = zip({ '[Content_Types].xml': '', 'word/document.xml': `<w:t>${' '.repeat(60e6)}</w:t>` });
+  const [, body] = fileContent({ name: 'bomb.docx', type: 'application/octet-stream', bytes: bomb, url: 'https://canvas.test/files/1' });
+  expect((body as { text: string }).text).toContain("couldn't be read");
+});

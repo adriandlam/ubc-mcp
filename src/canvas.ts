@@ -9,6 +9,18 @@ export type CanvasFile = { url: string; name: string; type: string; bytes: Uint8
 
 /** Pages merged per list request. */
 export const MAX_PAGES = 10;
+/** Big files take a while; past this, Canvas isn't coming back. */
+const TIMEOUT = 60_000;
+
+/** `fetch` that gives up after {@link TIMEOUT}, with a message the model can act on. */
+async function timed(url: URL, init?: RequestInit): Promise<Response> {
+  try {
+    return await fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT) });
+  } catch (e) {
+    if ((e as Error).name !== 'TimeoutError') throw e;
+    throw new Error(`${url.host} didn't answer ${url.pathname} within ${TIMEOUT / 1000} seconds. Try again; if it keeps happening, Canvas may be down.`);
+  }
+}
 const MAX_BYTES = 50e6;
 
 /** The API path of a file reference: a file id, or anything containing `files/:id`, such as a module item's url. */
@@ -39,8 +51,8 @@ export function createCanvas(base: URL, cookie: Cookie) {
     let c = await cookie();
     let renewed = false;
     for (let hop = 0; hop < 6; hop++) {
-      if (url.origin !== base.origin) return fetch(url);
-      const r = await fetch(url, { headers: { Cookie: c, Accept: 'application/json' }, redirect: 'manual' });
+      if (url.origin !== base.origin) return timed(url);
+      const r = await timed(url, { headers: { Cookie: c, Accept: 'application/json' }, redirect: 'manual' });
       const location = r.headers.get('location');
       const next = location ? new URL(location, url) : null;
       // Canvas answers 401 both for a dead session ("unauthenticated") and for missing permission.

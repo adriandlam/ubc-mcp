@@ -45,6 +45,8 @@ function unzip(bytes: Uint8Array): Zip {
   const entryCount = view.getUint16(end + 10, true);
   let offset = view.getUint32(end + 16, true);
   const entries = new Map<string, { method: number; size: number; headerOffset: number }>();
+  // A few kilobytes can inflate to gigabytes, so all parts read from one file share this budget.
+  let budget = 50e6;
 
   for (let i = 0; i < entryCount; i++) {
     if (view.getUint32(offset, true) !== 0x02014b50) throw new Error('bad central directory');
@@ -68,7 +70,12 @@ function unzip(bytes: Uint8Array): Zip {
     const start = local + 30 + view.getUint16(local + 26, true) + view.getUint16(local + 28, true);
     const data = bytes.subarray(start, start + entry.size);
     if (entry.method === 0) return decoder.decode(data);
-    if (entry.method === 8) return decoder.decode(inflateRawSync(data));
+    if (entry.method === 8) {
+      if (budget <= 0) throw new Error('the file inflates to over 50 MB');
+      const out = inflateRawSync(data, { maxOutputLength: budget });
+      budget -= out.length;
+      return decoder.decode(out);
+    }
     throw new Error(`unsupported compression method ${entry.method}`);
   }
 

@@ -1,26 +1,23 @@
 import type { Canvas, CanvasFile } from './canvas';
-import { type Content, text, type Tool } from './mcp';
+import * as z from 'zod/v4';
+import { type Content, text, type Tool, tool } from './mcp';
 import { officeText } from './office';
 
 export function canvasReadFile(canvas: Canvas): Tool {
-  return {
+  return tool({
     name: 'canvas_read_file',
-    annotations: { readOnlyHint: true, openWorldHint: true },
+    title: 'Read a Canvas file',
     description: `Read a Canvas file: PDFs and images come back as the file itself, text and code files as text, Jupyter notebooks as their cells and text outputs,
 Word, PowerPoint and Excel files (.docx, .pptx, .xlsx) as their text (slide by slide, sheet by sheet; no images or speaker notes).
 Some clients save a PDF to a file and give you its path instead; read that file (PDFs over 10 pages need a page range).
 Older .doc/.ppt/.xls files can't be read; you get their Canvas link instead. Works for files linked from modules, pages and assignments even when a course hides its Files tab.`,
-    inputSchema: {
-      type: 'object',
-      properties: {
-        file: { type: 'string', description: 'File id, or a path/URL containing files/:id, e.g. "courses/123/files/456" or a module item\'s url' },
-      },
-      required: ['file'],
+    inputSchema: z.object({
+      file: z.string().min(1).describe('File id, or a path/URL containing files/:id, e.g. "courses/123/files/456" or a module item\'s url'),
+    }),
+    async run({ file }) {
+      return fileContent(await canvas.download(file));
     },
-    async run({ file }: { file: string }) {
-      return fileContent(await canvas.download(String(file)));
-    },
-  };
+  });
 }
 
 /** Turns a downloaded file into content the model can read, or a link to it in Canvas. Nothing is written to disk. */

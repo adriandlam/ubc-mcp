@@ -34,10 +34,7 @@ those requests go without your cookie.
 ### 1. Install and log in
 
 ```sh
-git clone https://github.com/adriandlam/ubc-canvas-mcp
-cd ubc-canvas-mcp
-bun install
-bun src/cli.ts login
+bunx ubc-canvas-mcp@latest login
 ```
 
 Sign in with your CWL in the window that opens. When Duo asks whether this is your device, say
@@ -57,19 +54,22 @@ saved in its place.
 
 ### 2. Connect your client
 
-Most clients take this config. Use full paths: `which bun` (`where bun` on Windows) prints the
-first one, and the second is `src/cli.ts` in the folder you cloned.
+Most clients take this config. Use the full path to `bunx`, which `which bunx` (`where bunx` on
+Windows) prints: desktop apps don't always see your shell's `PATH`.
 
 ```json
 {
   "mcpServers": {
     "ubc-canvas": {
-      "command": "/Users/you/.bun/bin/bun",
-      "args": ["/Users/you/ubc-canvas-mcp/src/cli.ts"]
+      "command": "/Users/you/.bun/bin/bunx",
+      "args": ["ubc-canvas-mcp@latest"]
     }
   }
 }
 ```
+
+`@latest` keeps you up to date: restarting the client picks up a new release. Bun checks for one at
+most once a day.
 
 If you use a browser other than Chrome, add `"env": { "UBC_CANVAS_BROWSER": "/path/to/browser" }`
 next to `args` (`-e UBC_CANVAS_BROWSER=...` for Claude Code, `--env` for Codex).
@@ -78,7 +78,7 @@ next to `args` (`-e UBC_CANVAS_BROWSER=...` for Claude Code, `--env` for Codex).
 <summary>Claude Code</summary>
 
 ```sh
-claude mcp add ubc-canvas -s user -- "$(which bun)" "$PWD/src/cli.ts"
+claude mcp add ubc-canvas -s user -- "$(which bunx)" ubc-canvas-mcp@latest
 ```
 
 </details>
@@ -102,7 +102,7 @@ Add the config above to `~/.cursor/mcp.json`.
 <summary>Codex</summary>
 
 ```sh
-codex mcp add ubc-canvas -- "$(which bun)" "$PWD/src/cli.ts"
+codex mcp add ubc-canvas -- "$(which bunx)" ubc-canvas-mcp@latest
 ```
 
 </details>
@@ -141,7 +141,7 @@ copy of what a tool returns (Claude Code saves PDFs it receives to its session f
 
 The profile and session live in `~/.ubc-canvas-mcp`, readable only by you. Anyone who can read
 that folder can use your Canvas session, the same as with your browser's own cookies.
-`bun src/cli.ts logout` deletes the profile and session, along with the CWL login saved in the
+`bunx ubc-canvas-mcp@latest logout` deletes the profile and session, along with the CWL login saved in the
 keychain.
 
 ## Security
@@ -155,15 +155,22 @@ asking before it uses tools like those.
 ## Development
 
 ```sh
+git clone https://github.com/adriandlam/ubc-canvas-mcp
+cd ubc-canvas-mcp
 bun install
-bun test           # unit tests, no Canvas account needed
+bun test           # unit tests, plus the server over stdio; no Canvas account needed
 bun run check      # type check
+bun run live       # the real Canvas, signed in as you: run before a release
 ```
 
-CI runs both on every pull request. Each tool lives in one file, `src/canvas-get.ts` and
+CI runs both on macOS, Windows and Linux for every pull request. To release, bump `version` in
+`package.json` in a pull request: merging it publishes the package to npm and creates the GitHub
+release. Each tool lives in one file, `src/canvas-get.ts` and
 `src/canvas-read-file.ts`: its description, what it does and how it formats the result, so a change
 to a tool usually touches only that file and its test. `src/canvas.ts` is the HTTP client, `src/auth.ts`
-the CWL sign-in and `src/mcp.ts` the protocol.
+the CWL sign-in and `src/mcp.ts` registers the tools with the
+[MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk). Each answer stays under
+25,000 characters; a longer one is cut at a line break with a note saying how to ask for less.
 
 Report security problems privately through the repository's Security tab ("Report a vulnerability"),
 not in a public issue.
