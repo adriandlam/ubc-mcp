@@ -1,5 +1,4 @@
-/** Returns the session cookie; pass the one Canvas rejected to get a fresh one. See `createAuth`. */
-type Cookie = (stale?: string) => Promise<string>;
+import type { Cookie } from './auth';
 
 /** Query params. Array values repeat the key, as Canvas expects for `include[]`. */
 export type Params = Record<string, string | number | boolean | (string | number)[]>;

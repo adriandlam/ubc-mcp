@@ -1,10 +1,11 @@
 {
-  "name": "ubc-canvas-mcp",
-  "version": "0.2.0",
-  "description": "MCP server for UBC Canvas, signed in with your CWL",
+  "name": "ubc-mcp",
+  "version": "0.3.0",
+  "description": "MCP server for UBC Canvas, Workday and the exam schedule, signed in with your CWL",
   "keywords": [
     "mcp",
     "canvas",
+    "workday",
     "ubc",
     "claude"
   ],
@@ -12,7 +13,7 @@
   "license": "MIT",
   "type": "module",
   "bin": {
-    "ubc-canvas-mcp": "src/cli.ts"
+    "ubc-mcp": "src/cli.ts"
   },
   "files": [
     "src"
@@ -37,6 +38,6 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/adriandlam/ubc-canvas-mcp.git"
+    "url": "git+https://github.com/adriandlam/ubc-mcp.git"
   }
 }

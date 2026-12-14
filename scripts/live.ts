@@ -1,6 +1,7 @@
 /**
- * Live check against the real Canvas, signed in as you: run `bun run live` before a release. It catches what the unit
- * tests can't, such as a change in how UBC's sign-in or Canvas responds.
+ * Live check against the real Canvas and Workday, signed in as you: run `bun run live` before a release. It catches
+ * what the unit tests can't, such as a change in UBC's sign-in, in Canvas, or in Workday's web app protocol, which
+ * isn't a public API.
  */
 import { strict as assert } from 'node:assert';
 import { Client } from '@modelcontextprotocol/client';
@@ -24,6 +25,16 @@ assert.match(await call('canvas_get', { path: 'users/self' }), /"name"/);
 const courses = JSON.parse(await call('canvas_get', { path: 'courses', params: { enrollment_state: 'active' } }));
 assert.ok(Array.isArray(courses), 'courses should be a list');
 await call('canvas_get', { path: 'users/self/todo' });
+assert.match(await call('workday_search', { query: 'find course sections' }), /Find Course Sections/);
+
+// Find Courses takes no term, so this keeps working as the years roll over.
+const search = { page: '3005$2765', search: 'MATH_V' };
+const first = await call('workday_get', search);
+assert.match(first, /^## \d+ results for "MATH_V", showing 1-\d+/m);
+const next = first.match(/pass offset (\d+)/)?.[1];
+if (next) assert.match(await call('workday_get', { ...search, offset: Number(next) }), new RegExp(`showing ${Number(next) + 1}-`));
+
+assert.match(await call('ubc_exam_schedule', { courses: ['MATH 100'] }), /MATH_V 100|No exam listed/);
 
 await client.close();
 console.error('Live check passed');

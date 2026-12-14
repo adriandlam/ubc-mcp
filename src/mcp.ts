@@ -31,11 +31,11 @@ export function text(s: string): Content {
   if (s.length <= MAX_CHARS) return { type: 'text', text: s };
   const kept = s.slice(0, s.lastIndexOf('\n', MAX_CHARS) + 1 || MAX_CHARS);
   const lines = s.slice(kept.length).split('\n').length;
-  return { type: 'text', text: `${kept}[${lines} more lines not shown. Ask for less: params that narrow the list, such as a date range, search_term or a later page.]` };
+  return { type: 'text', text: `${kept}[${lines} more lines not shown. Ask for less: narrower params or filters, or a later page or offset.]` };
 }
 
 export function createServer(tools: Tool[]): McpServer {
-  const server = new McpServer({ name: 'ubc-canvas', version: pkg.version });
+  const server = new McpServer({ name: 'ubc', version: pkg.version });
   for (const t of tools)
     server.registerTool(t.name, { title: t.title, description: t.description, inputSchema: t.inputSchema, annotations: READ_ONLY }, async (args) => ({
       content: await t.run(args),
