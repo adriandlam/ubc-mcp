@@ -113,6 +113,10 @@ export function createAuth(dir: string) {
             save = true;
           }
         }
+        // After the first site CWL already knows this browser and passes it straight through, via a few of its own
+        // pages; give it a moment before telling the person to sign in again.
+        if (site !== sites[0] && !autofill && !site.signedIn(here()))
+          await page.waitForURL(site.signedIn, { timeout: 15_000 }).catch(() => {});
         if (!site.signedIn(here()) && (autofill || !headless)) {
           if (!headless)
             console.error(autofill ? 'Approve Duo in the browser window if it asks. It closes by itself when you are done.' : `Log in to ${site.name} with your CWL in the browser window. It closes by itself when you are done.`);
